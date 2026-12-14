@@ -1,0 +1,1912 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebGIS Geocolaborativo — Entorno PUC Minas Coração Eucarístico</title>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        puc: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            600: '#1d4ed8',
+                            700: '#1e40af',
+                            800: '#1e3a8a',
+                            900: '#172554'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <!-- Leaflet 1.9.3 CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css" />
+    <!-- Leaflet MarkerCluster CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+    <style>
+        body { font-family: 'Inter', sans-serif; overflow-x: hidden; }
+        #map-wrapper { height: calc(100vh - 64px); }
+        #map { width: 100%; height: 100%; z-index: 1; }
+        #modal-mini-map { width: 100%; height: 320px; border-radius: 0.75rem; }
+
+        /* Scrollbar discreta */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Marcadores customizados */
+        .custom-pin {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+            color: #ffffff;
+            transition: transform 0.15s ease;
+        }
+        .custom-pin:hover { transform: scale(1.14); }
+
+        .portaria-tooltip {
+            background: rgba(23, 37, 84, 0.92);
+            color: #fde047;
+            border: 1px solid #fde047;
+            border-radius: 6px;
+            padding: 2px 6px;
+            font-size: 11px;
+            font-weight: 700;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+        }
+
+        .bus-pin {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #0284c7;
+            color: #ffffff;
+            border: 2px solid #ffffff;
+            border-radius: 6px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+        }
+
+        .user-gps-pin {
+            width: 20px;
+            height: 20px;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            border-radius: 50%;
+            box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7);
+            animation: pulseGps 1.8s infinite;
+        }
+        @keyframes pulseGps {
+            0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7); }
+            70% { box-shadow: 0 0 0 14px rgba(37, 99, 235, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+        }
+
+        .custom-cluster-icon {
+            background: rgba(220, 38, 38, 0.88);
+            border: 3px solid #ffffff;
+            border-radius: 50%;
+            color: #ffffff;
+            font-weight: 700;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+        }
+
+        .leaflet-popup-content-wrapper { border-radius: 12px; padding: 2px; }
+        .leaflet-popup-content { margin: 12px 14px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+
+    <!-- ==================== CABEÇALHO PRINCIPAL ==================== -->
+    <header class="h-16 bg-puc-900 text-white shadow-md sticky top-0 z-50 px-3 sm:px-6 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-map-location-dot text-amber-400 text-lg"></i>
+            </div>
+            <div class="leading-tight">
+                <h1 class="font-bold text-sm sm:text-base tracking-tight">GeoSegurança PUC</h1>
+                <p class="text-[11px] text-blue-200 hidden sm:block">WebGIS Geocolaborativo • Campus Coração Eucarístico (BH)</p>
+            </div>
+        </div>
+
+        <!-- Navegação livre entre os 3 Módulos -->
+        <nav class="flex items-center gap-1 sm:gap-2 bg-puc-800/80 p-1 rounded-xl border border-white/10">
+            <button id="nav-webmap" onclick="switchModule('webmap')" class="nav-btn px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 bg-white text-puc-900 shadow-sm">
+                <i class="fa-solid fa-map"></i>
+                <span class="hidden md:inline">WebMapa</span>
+            </button>
+            <button id="nav-moderator" onclick="switchModule('moderator')" class="nav-btn px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 text-blue-100 hover:bg-white/10 relative">
+                <i class="fa-solid fa-shield-halved"></i>
+                <span class="hidden md:inline">Moderador</span>
+                <span id="badge-pending" class="ml-0.5 px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-400 text-slate-900">0</span>
+            </button>
+            <button id="nav-analyst" onclick="switchModule('analyst')" class="nav-btn px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 text-blue-100 hover:bg-white/10">
+                <i class="fa-solid fa-chart-pie"></i>
+                <span class="hidden md:inline">Analista</span>
+            </button>
+        </nav>
+
+        <div class="hidden xl:flex items-center gap-2 text-xs text-blue-200">
+            <i class="fa-solid fa-location-dot text-amber-300"></i>
+            <span>Coração Eucarístico</span>
+        </div>
+    </header>
+
+    <!-- ==================== MÓDULO 1: WEBMAPA (CONTRIBUIDOR E LEITOR) ==================== -->
+    <main id="module-webmap" class="block">
+        <div id="map-wrapper" class="flex flex-col md:flex-row relative overflow-hidden">
+
+            <!-- Painel Lateral (Sidebar) -->
+            <aside id="sidebar" class="w-full md:w-[400px] lg:w-[430px] bg-white border-r border-slate-200 flex flex-col h-full z-20 absolute md:relative inset-y-0 left-0 transform transition-transform duration-300 translate-x-0 shadow-xl md:shadow-none">
+
+                <!-- Sub-abas da Sidebar -->
+                <div class="flex border-b border-slate-200 bg-slate-50 p-2 gap-2 shrink-0">
+                    <button id="tab-btn-register" onclick="switchSidebarTab('register')" class="flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-puc-700 text-white shadow-sm">
+                        <i class="fa-solid fa-plus-circle"></i> Registrar Ocorrência
+                    </button>
+                    <button id="tab-btn-explore" onclick="switchSidebarTab('explore')" class="flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-200/70">
+                        <i class="fa-solid fa-compass"></i> Explorar / Filtros
+                    </button>
+                </div>
+
+                <!-- Conteúdo: Aba REGISTRAR OCORRÊNCIA -->
+                <div id="tab-register" class="p-4 overflow-y-auto flex-1 space-y-4">
+                    <div class="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-start gap-2.5">
+                        <i class="fa-solid fa-location-crosshairs text-puc-700 mt-0.5"></i>
+                        <div class="text-xs text-blue-900 leading-relaxed">
+                            <strong>Como contribuir:</strong> Clique no mapa no local exato do ocorrido (você pode arrastar o marcador) ou use seu GPS. Seu relato é anônimo e passa por validação antes de ir ao mapa público.
+                        </div>
+                    </div>
+
+                    <!-- Coordenadas + GPS -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-semibold text-slate-600 uppercase tracking-wider">Localização do Ponto</span>
+                            <button type="button" onclick="locateUser()" class="text-xs font-semibold text-puc-700 hover:text-puc-900 flex items-center gap-1 bg-blue-100/80 px-2.5 py-1 rounded-lg transition">
+                                <i class="fa-solid fa-crosshairs"></i> Minha Localização
+                            </button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[11px] text-slate-500 mb-0.5">Latitude</label>
+                                <input type="text" id="input-lat" readonly placeholder="Clique no mapa" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-500 mb-0.5">Longitude</label>
+                                <input type="text" id="input-lng" readonly placeholder="Clique no mapa" class="w-full text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-700 font-mono">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Formulário -->
+                    <form id="occurrence-form" class="space-y-3.5">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Categoria Principal *</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="categoria" value="vitimizacao" checked class="peer sr-only" onchange="updateSubtypeOptions()">
+                                    <div class="p-2.5 rounded-xl border border-slate-200 text-center text-xs font-semibold text-slate-600 peer-checked:border-red-500 peer-checked:bg-red-50 peer-checked:text-red-700 transition">
+                                        <i class="fa-solid fa-triangle-exclamation block text-base mb-1"></i>
+                                        Vitimização
+                                    </div>
+                                </label>
+                                <label class="cursor-pointer">
+                                    <input type="radio" name="categoria" value="medo" class="peer sr-only" onchange="updateSubtypeOptions()">
+                                    <div class="p-2.5 rounded-xl border border-slate-200 text-center text-xs font-semibold text-slate-600 peer-checked:border-amber-500 peer-checked:bg-amber-50 peer-checked:text-amber-700 transition">
+                                        <i class="fa-solid fa-eye block text-base mb-1"></i>
+                                        Sensação de Medo
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="input-subtipo" class="block text-xs font-semibold text-slate-700 mb-1">Subtipo da Ocorrência *</label>
+                            <select id="input-subtipo" required class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 bg-white focus:ring-2 focus:ring-puc-600 focus:outline-none"></select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="input-data" class="block text-xs font-semibold text-slate-700 mb-1">Data *</label>
+                                <input type="date" id="input-data" required class="w-full text-xs border border-slate-300 rounded-xl px-2.5 py-2 bg-white focus:ring-2 focus:ring-puc-600 focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="input-periodo" class="block text-xs font-semibold text-slate-700 mb-1">Período do Dia *</label>
+                                <select id="input-periodo" required class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 bg-white focus:ring-2 focus:ring-puc-600 focus:outline-none">
+                                    <option value="Manhã">Manhã</option>
+                                    <option value="Tarde">Tarde</option>
+                                    <option value="Noite" selected>Noite</option>
+                                    <option value="Madrugada">Madrugada</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label for="input-idade" class="block text-xs font-semibold text-slate-700 mb-1">Idade *</label>
+                                <input type="number" id="input-idade" min="12" max="100" required placeholder="Ex: 22" class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-puc-600 focus:outline-none">
+                            </div>
+                            <div>
+                                <label for="input-sexo" class="block text-xs font-semibold text-slate-700 mb-1">Sexo / Gênero *</label>
+                                <select id="input-sexo" required class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 bg-white focus:ring-2 focus:ring-puc-600 focus:outline-none">
+                                    <option value="Feminino">Feminino</option>
+                                    <option value="Masculino">Masculino</option>
+                                    <option value="Outro">Outro</option>
+                                    <option value="Prefiro não informar">Prefiro não informar</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="input-reds" class="block text-xs font-semibold text-slate-700 mb-1">Registrou Boletim de Ocorrência (REDS)? *</label>
+                            <select id="input-reds" required class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 bg-white focus:ring-2 focus:ring-puc-600 focus:outline-none">
+                                <option value="Sim">Sim</option>
+                                <option value="Não" selected>Não</option>
+                                <option value="Não se aplica">Não se aplica</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="input-descricao" class="block text-xs font-semibold text-slate-700 mb-1">Descrição da Ocorrência *</label>
+                            <textarea id="input-descricao" rows="3" required placeholder="Descreva o ocorrido ou o motivo da insegurança no local..." class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-puc-600 focus:outline-none resize-none"></textarea>
+                        </div>
+
+                        <!-- Anexo de Foto(s) ou Vídeo(s) -->
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">Foto(s) ou Vídeo(s) (opcional)</label>
+                            <label for="input-media" class="flex flex-col items-center justify-center w-full p-3 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:border-puc-600 hover:bg-blue-50/40 transition">
+                                <i class="fa-solid fa-cloud-arrow-up text-slate-400 text-xl mb-1"></i>
+                                <span class="text-xs font-medium text-slate-600">Anexar foto ou vídeo curto</span>
+                                <span class="text-[10px] text-slate-400 mt-0.5">Fotos otimizadas automaticamente • Vídeos até 4 MB</span>
+                                <input type="file" id="input-media" accept="image/*,video/*" class="hidden" onchange="handleMediaSelect(event)">
+                            </label>
+                            <div id="media-preview-box" class="mt-2 hidden"></div>
+                        </div>
+
+                        <button type="submit" id="btn-submit-occurrence" class="w-full py-3 px-4 bg-puc-700 hover:bg-puc-800 text-white font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2 disabled:opacity-60">
+                            <i class="fa-solid fa-paper-plane"></i>
+                            <span id="btn-submit-text">Enviar Relato</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Conteúdo: Aba EXPLORAR / FILTROS -->
+                <div id="tab-explore" class="hidden p-4 overflow-y-auto flex-1 space-y-4">
+                    <!-- Modos de Visualização -->
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Modo de Visualização</h3>
+                        <div class="grid grid-cols-3 gap-1.5">
+                            <button id="view-points" onclick="setViewMode('points')" class="view-mode-btn py-2 px-2 rounded-xl text-xs font-semibold border transition flex flex-col items-center gap-1 bg-puc-700 text-white border-puc-700">
+                                <i class="fa-solid fa-location-dot"></i> Pontos
+                            </button>
+                            <button id="view-clusters" onclick="setViewMode('clusters')" class="view-mode-btn py-2 px-2 rounded-xl text-xs font-semibold border transition flex flex-col items-center gap-1 bg-white text-slate-600 border-slate-200 hover:bg-slate-50">
+                                <i class="fa-solid fa-circle-nodes"></i> Clusters
+                            </button>
+                            <button id="view-heatmap" onclick="setViewMode('heatmap')" class="view-mode-btn py-2 px-2 rounded-xl text-xs font-semibold border transition flex flex-col items-center gap-1 bg-white text-slate-600 border-slate-200 hover:bg-slate-50">
+                                <i class="fa-solid fa-fire"></i> Calor
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filtros do Leitor -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-xs font-bold text-slate-600 uppercase tracking-wider">Filtros (Apenas Aprovados)</h3>
+                            <button onclick="resetMapFilters()" class="text-[11px] font-semibold text-puc-700 hover:underline">Limpar</button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[11px] text-slate-500 mb-0.5">Categoria</label>
+                                <select id="filter-tipo" onchange="renderPublicMapData()" class="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                                    <option value="todos">Todas</option>
+                                    <option value="vitimizacao">Vitimização</option>
+                                    <option value="medo">Sensação de Medo</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-500 mb-0.5">Subtipo</label>
+                                <select id="filter-subtipo" onchange="renderPublicMapData()" class="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                                    <option value="todos">Todos</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-500 mb-0.5">Sexo / Gênero</label>
+                                <select id="filter-sexo" onchange="renderPublicMapData()" class="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                                    <option value="todos">Todos</option>
+                                    <option value="Feminino">Feminino</option>
+                                    <option value="Masculino">Masculino</option>
+                                    <option value="Outro">Outro</option>
+                                    <option value="Prefiro não informar">Prefiro não informar</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-slate-500 mb-0.5">REDS</label>
+                                <select id="filter-reds" onchange="renderPublicMapData()" class="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                                    <option value="todos">Todos</option>
+                                    <option value="Sim">Sim</option>
+                                    <option value="Não">Não</option>
+                                    <option value="Não se aplica">Não se aplica</option>
+                                </select>
+                            </div>
+                            <div class="col-span-2">
+                                <label class="block text-[11px] text-slate-500 mb-0.5">Período do Dia</label>
+                                <select id="filter-periodo" onchange="renderPublicMapData()" class="w-full text-xs border border-slate-300 rounded-lg px-2 py-1.5 bg-white">
+                                    <option value="todos">Todos os períodos</option>
+                                    <option value="Manhã">Manhã</option>
+                                    <option value="Tarde">Tarde</option>
+                                    <option value="Noite">Noite</option>
+                                    <option value="Madrugada">Madrugada</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Status WFS PBH -->
+                    <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 flex items-center gap-2.5">
+                        <i class="fa-solid fa-bus text-sky-600"></i>
+                        <div class="min-w-0">
+                            <p class="text-[11px] font-bold text-sky-900">Camada de Pontos de Ônibus (PBH)</p>
+                            <p id="wfs-status-label" class="text-[10px] text-sky-700 truncate">Consultando serviço WFS da PBH...</p>
+                        </div>
+                    </div>
+
+                    <!-- Lista de Ocorrências Aprovadas -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">Ocorrências Aprovadas</h3>
+                            <span id="approved-list-count" class="text-xs font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">0</span>
+                        </div>
+                        <div id="approved-list" class="space-y-2.5"></div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Botão Mobile Sidebar -->
+            <button id="btn-toggle-sidebar" onclick="toggleSidebar()" class="md:hidden absolute top-3 left-3 z-30 bg-white text-puc-900 shadow-lg border border-slate-200 w-10 h-10 rounded-xl flex items-center justify-center">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+
+            <!-- Container do Mapa -->
+            <div class="flex-1 relative h-full">
+                <div id="map"></div>
+
+                <!-- Botões Flutuantes -->
+                <div class="absolute bottom-24 right-3 z-[400] flex flex-col gap-2">
+                    <button onclick="centerOnCampus()" title="Centralizar na PUC Coração Eucarístico" class="w-10 h-10 bg-white hover:bg-slate-50 text-puc-800 rounded-xl shadow-md border border-slate-200 flex items-center justify-center transition">
+                        <i class="fa-solid fa-building-columns"></i>
+                    </button>
+                    <button onclick="locateUser()" title="Minha localização (GPS)" class="w-10 h-10 bg-puc-700 hover:bg-puc-800 text-white rounded-xl shadow-md flex items-center justify-center transition">
+                        <i class="fa-solid fa-location-crosshairs"></i>
+                    </button>
+                </div>
+
+                <!-- Legenda Flutuante -->
+                <div class="hidden sm:block absolute bottom-6 left-4 z-[400] bg-slate-900/90 text-white backdrop-blur-sm border border-slate-700 rounded-xl shadow-lg p-3 text-xs space-y-1.5 max-w-[240px]">
+                    <p class="font-bold text-amber-300 text-[11px] uppercase tracking-wider border-b border-slate-700 pb-1">Legenda</p>
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-red-600 inline-block border border-white"></span> Vitimização</div>
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block border border-white"></span> Sensação de Medo</div>
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded bg-puc-800 inline-block border border-amber-300"></span> Portarias da PUC</div>
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded bg-sky-600 inline-block border border-white"></span> Pontos de Ônibus (PBH)</div>
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-yellow-300/25 border-2 border-yellow-300 inline-block"></span> Campus PUC Minas</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== MÓDULO 2: PAINEL DO MODERADOR ==================== -->
+    <section id="module-moderator" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div>
+                <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-puc-700"></i> Painel do Moderador
+                </h2>
+                <p class="text-sm text-slate-500 mt-0.5">Avalie, aprove ou rejeite os relatos enviados antes da exibição no mapa público.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="syncFromServer(true)" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-arrows-rotate"></i> Atualizar
+                </button>
+                <div class="flex flex-wrap gap-1.5 bg-slate-100 p-1 rounded-xl">
+                    <button onclick="setModFilter('pending')" id="mod-tab-pending" class="mod-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-white text-puc-900 shadow-sm">Pendentes (<span id="count-pending">0</span>)</button>
+                    <button onclick="setModFilter('approved')" id="mod-tab-approved" class="mod-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900">Aprovados (<span id="count-approved">0</span>)</button>
+                    <button onclick="setModFilter('rejected')" id="mod-tab-rejected" class="mod-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900">Rejeitados (<span id="count-rejected">0</span>)</button>
+                    <button onclick="setModFilter('todos')" id="mod-tab-todos" class="mod-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900">Todos (<span id="count-todos">0</span>)</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="moderator-queue" class="grid grid-cols-1 lg:grid-cols-2 gap-5"></div>
+    </section>
+
+    <!-- ==================== MÓDULO 3: PAINEL DO ANALISTA ==================== -->
+    <section id="module-analyst" class="hidden max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-chart-line text-puc-700"></i> Painel do Analista — Estatística e Geoanálise
+                    </h2>
+                    <p class="text-sm text-slate-500 mt-0.5">Indicadores de vitimização, cifra oculta (REDS) e análise espacial (Haversine) no entorno da PUC.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="syncFromServer(true)" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold rounded-xl transition flex items-center gap-2">
+                        <i class="fa-solid fa-arrows-rotate"></i> Atualizar dados
+                    </button>
+                    <button onclick="exportGeoJSON()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-globe"></i> Exportar GeoJSON
+                    </button>
+                    <button onclick="exportCSV()" class="px-3.5 py-2 bg-puc-700 hover:bg-puc-800 text-white text-xs font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-file-csv"></i> Exportar CSV
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Escopo da Análise</label>
+                    <select id="analyst-filter-status" onchange="renderAnalytics()" class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 bg-slate-50">
+                        <option value="approved" selected>Somente Aprovados (Padrão)</option>
+                        <option value="todos">Todos os Registros</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Buscar na Tabela</label>
+                    <input type="text" id="analyst-search" oninput="renderAnalystTable()" placeholder="Filtrar por subtipo, descrição, sexo, período..." class="w-full text-sm border border-slate-300 rounded-xl px-3 py-2 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-puc-600 focus:outline-none">
+                </div>
+            </div>
+        </div>
+
+        <!-- 5 KPIs -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-[11px] font-semibold text-slate-500 uppercase">Total de Registros</p>
+                <p id="kpi-total" class="text-2xl font-extrabold text-puc-900 mt-1">0</p>
+                <p class="text-[10px] text-slate-400 mt-1">No recorte selecionado</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-[11px] font-semibold text-slate-500 uppercase">Vitimização / Medo</p>
+                <p id="kpi-ratio" class="text-lg font-extrabold text-red-600 mt-1">0% / 0%</p>
+                <p class="text-[10px] text-slate-400 mt-1">Proporção de relatos</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-[11px] font-semibold text-slate-500 uppercase">Subnotificação REDS</p>
+                <p id="kpi-subnotificacao" class="text-2xl font-extrabold text-amber-600 mt-1">0%</p>
+                <p class="text-[10px] text-slate-400 mt-1">Cifra oculta (vitimizações)</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-[11px] font-semibold text-slate-500 uppercase">Dist. Média Ônibus</p>
+                <p id="kpi-dist-bus" class="text-2xl font-extrabold text-sky-600 mt-1">—</p>
+                <p class="text-[10px] text-slate-400 mt-1">Haversine até ponto PBH</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-[11px] font-semibold text-slate-500 uppercase">Portaria Mais Crítica</p>
+                <p id="kpi-portaria-critica" class="text-base font-extrabold text-emerald-700 mt-1 truncate">—</p>
+                <p id="kpi-portaria-count" class="text-[10px] text-slate-400 mt-1">Proximidade espacial</p>
+            </div>
+        </div>
+
+        <!-- 6 Gráficos Chart.js -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-sm font-bold text-slate-700 mb-3">1. Vitimização vs. Sensação de Medo</h3>
+                <div class="h-64 flex items-center justify-center"><canvas id="chart-tipo"></canvas></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-sm font-bold text-slate-700 mb-3">2. Distribuição por Subtipo</h3>
+                <div class="h-64"><canvas id="chart-subtipo"></canvas></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-sm font-bold text-slate-700 mb-3">3. Registro de REDS entre Vitimizações</h3>
+                <div class="h-64 flex items-center justify-center"><canvas id="chart-reds"></canvas></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-sm font-bold text-slate-700 mb-3">4. Distribuição por Faixa Etária</h3>
+                <div class="h-64"><canvas id="chart-idade"></canvas></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-sm font-bold text-slate-700 mb-3">5. Distribuição por Sexo / Gênero</h3>
+                <div class="h-64 flex items-center justify-center"><canvas id="chart-sexo"></canvas></div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-sm font-bold text-slate-700 mb-3">6. Período do Dia e Proximidade às Portarias</h3>
+                <div class="h-64"><canvas id="chart-periodo-portaria"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Tabela Analítica Resumida -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="text-sm font-bold text-slate-700">Tabela Analítica de Ocorrências</h3>
+                <span id="table-count" class="text-xs text-slate-500">0 registros</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-slate-50 text-slate-600 uppercase text-[11px]">
+                        <tr>
+                            <th class="px-4 py-3">Data / Período</th>
+                            <th class="px-4 py-3">Categoria</th>
+                            <th class="px-4 py-3">Subtipo</th>
+                            <th class="px-4 py-3">Perfil</th>
+                            <th class="px-4 py-3">REDS</th>
+                            <th class="px-4 py-3">Portaria Próx.</th>
+                            <th class="px-4 py-3">Dist. Ônibus</th>
+                        </tr>
+                    </thead>
+                    <tbody id="analyst-table-body" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== MODAIS ==================== -->
+
+    <!-- Modal: Mini-Mapa do Moderador (Esri Satélite) -->
+    <div id="modal-map" class="hidden fixed inset-0 z-[105] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                <h3 id="modal-map-title" class="font-bold text-slate-800 text-sm">Conferência Espacial</h3>
+                <button onclick="closeMapModal()" class="text-slate-400 hover:text-slate-700 text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-4 space-y-3">
+                <div id="modal-mini-map"></div>
+                <p id="modal-map-coords" class="text-xs text-slate-500 font-mono text-center"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Confirmação Customizada -->
+    <div id="modal-confirm" class="hidden fixed inset-0 z-[115] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+            <div class="flex items-center gap-3 text-red-600">
+                <div class="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                <h3 id="confirm-title" class="font-bold text-slate-800">Confirmar Ação</h3>
+            </div>
+            <p id="confirm-message" class="text-xs text-slate-600">Tem certeza que deseja continuar?</p>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeConfirmModal()" class="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+                <button id="btn-confirm-action" class="px-4 py-2 text-xs font-semibold bg-red-600 hover:bg-red-700 text-white rounded-xl">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[120] flex flex-col gap-2 max-w-sm"></div>
+
+    <!-- ==================== BIBLIOTECAS JS ==================== -->
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- ==================== LÓGICA DA APLICAÇÃO ==================== -->
+    <script>
+        // =========================================================================
+        // 1. CONFIGURAÇÃO CENTRAL (COLE AQUI A URL /exec DO GOOGLE APPS SCRIPT)
+        // =========================================================================
+        // Cole a URL gerada ao implantar seu Google Apps Script como App da Web (terminada em /exec).
+        // Enquanto permanecer vazia (""), o aplicativo opera em modo demonstração local com 11 registros.
+        const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw2qK7mL0vmbAIhXuncT2eZ4QtK0ByBlgffuQ3_0nlccyUGQOca--vy_3nxdRkS_W9acQ/exec";
+
+        const LOCAL_DEMO_KEY = 'webgis_puc_demo_entries_v2';
+        const RETRY_QUEUE_KEY = 'webgis_puc_retry_queue';
+
+        // =========================================================================
+        // 2. CONSTANTES GEOGRÁFICAS DO CAMPUS PUC MINAS CORAÇÃO EUCARÍSTICO
+        // =========================================================================
+        const CAMPUS_CENTER = [-19.9227, -43.9927];
+        const CAMPUS_ZOOM = 16;
+
+        const CAMPUS_POLYGON_COORDS = [
+            [-19.9209, -43.9911],
+            [-19.9214, -43.9953],
+            [-19.9253, -43.9950],
+            [-19.9248, -43.9915]
+        ];
+
+        const PORTARIAS = [
+            { id: 'P1', nome: 'Portaria 1', desc: 'Av. Dom José Gaspar', lat: -19.9227, lng: -43.9912 },
+            { id: 'P2', nome: 'Portaria 2', desc: 'Rua Cláudio Manoel / Acesso Prédio 4', lat: -19.9212, lng: -43.9935 },
+            { id: 'P3', nome: 'Portaria 3', desc: 'Av. 31 de Março', lat: -19.9234, lng: -43.9951 },
+            { id: 'P4', nome: 'Portaria 4', desc: 'Rua Walter Ianni', lat: -19.9249, lng: -43.9936 },
+            { id: 'P5', nome: 'Portaria 5', desc: 'Av. Itaú / Acesso Estacionamento', lat: -19.9243, lng: -43.9917 }
+        ];
+
+        const SUBTIPOS = {
+            vitimizacao: [
+                'Roubo/Assalto', 'Furto', 'Assédio/Importunação', 'Agressão/Ameaça', 'Outro'
+            ],
+            medo: [
+                'Local Escuro/Mal Iluminado', 'Local Deserto/Isolado', 'Presença Suspeita', 'Ponto de Ônibus Inseguro', 'Outro'
+            ]
+        };
+
+        const WFS_PBH_URL = "https://bhmap.pbh.gov.br/v2/api/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=ide_bhgeo:PONTO_ONIBUS&outputFormat=application/json&srsName=EPSG:4326&bbox=-44.002,-19.930,-43.983,-19.915,EPSG:4326";
+
+        const FALLBACK_BUS_STOPS = {
+            type: "FeatureCollection",
+            features: [
+                { type: "Feature", properties: { nome: "Av. Dom José Gaspar, 500 (Portaria 1)", linhas: "5401, 4110, 4111, S41" }, geometry: { type: "Point", coordinates: [-43.9910, -19.9226] } },
+                { type: "Feature", properties: { nome: "Av. Dom José Gaspar, 501 (Sentido Centro)", linhas: "5401, 4110, 4111" }, geometry: { type: "Point", coordinates: [-43.9908, -19.9229] } },
+                { type: "Feature", properties: { nome: "Av. Dom José Gaspar, 290 (Próx. Portaria 5)", linhas: "5401, 4110, S41" }, geometry: { type: "Point", coordinates: [-43.9915, -19.9245] } },
+                { type: "Feature", properties: { nome: "Av. Dom José Gaspar, 710 (Praça da Federação)", linhas: "4110, 4111, 5401" }, geometry: { type: "Point", coordinates: [-43.9904, -19.9206] } },
+                { type: "Feature", properties: { nome: "Rua Coração Eucarístico de Jesus, 280 (Próx. Portaria 2)", linhas: "4111, S41" }, geometry: { type: "Point", coordinates: [-43.9936, -19.9210] } },
+                { type: "Feature", properties: { nome: "Rua Coração Eucarístico de Jesus, 520", linhas: "4111, S41" }, geometry: { type: "Point", coordinates: [-43.9955, -19.9215] } },
+                { type: "Feature", properties: { nome: "Av. 31 de Março, 410 (Portaria 3)", linhas: "4110, 2890, S41" }, geometry: { type: "Point", coordinates: [-43.9954, -19.9233] } },
+                { type: "Feature", properties: { nome: "Av. 31 de Março, 680 (Sentido Via Expressa)", linhas: "4110, 2890" }, geometry: { type: "Point", coordinates: [-43.9952, -19.9255] } },
+                { type: "Feature", properties: { nome: "Rua Walter Ianni, 200 (Portaria 4)", linhas: "4111, 5401" }, geometry: { type: "Point", coordinates: [-43.9938, -19.9253] } },
+                { type: "Feature", properties: { nome: "Av. Amazonas / Acesso Metrô Gameleira", linhas: "1502, 2550, 3053, Metrô" }, geometry: { type: "Point", coordinates: [-43.9882, -19.9268] } },
+                { type: "Feature", properties: { nome: "Via Expressa / Passarela Metrô Vila Oeste (Norte)", linhas: "2550, 2580, 6350, Metrô" }, geometry: { type: "Point", coordinates: [-43.9948, -19.9276] } },
+                { type: "Feature", properties: { nome: "Via Expressa / Passarela Metrô Vila Oeste (Sul)", linhas: "2550, 2580, 6350, Metrô" }, geometry: { type: "Point", coordinates: [-43.9944, -19.9281] } },
+                { type: "Feature", properties: { nome: "Rua Padre Eustáquio, 2410", linhas: "4110, 4111, 9408" }, geometry: { type: "Point", coordinates: [-43.9885, -19.9195] } },
+                { type: "Feature", properties: { nome: "Av. Dom José Gaspar, 110 (Próx. Via Expressa)", linhas: "5401, 4110" }, geometry: { type: "Point", coordinates: [-43.9922, -19.9267] } }
+            ]
+        };
+
+        // =========================================================================
+        // 3. ESTADO GLOBAL
+        // =========================================================================
+        let allEntries = [];
+        let busStopsCoords = [];
+        let selectedLatLng = null;
+        let tempMarker = null;
+        let userGpsMarker = null;
+        let currentMedia = null; // { name, type, data }
+        let currentViewMode = 'points';
+        let currentModFilter = 'pending';
+        let confirmCallback = null;
+
+        let map, miniMap;
+        let campusLayer, portariasLayer, busLayer, pointsLayer, clusterLayer, heatLayer;
+        const charts = {};
+
+        // =========================================================================
+        // 4. FORMATADOR SILENCIOSO DE BASTIDORES (PARA O SERVIDOR E BACKUP OCULTO)
+        // =========================================================================
+        function escapeSingleLine(text) {
+            if (!text) return '';
+            return String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n/g, '\\n');
+        }
+
+        function serializeSingleEntryToTxt(entry) {
+            const lines = [
+                '================================================================================',
+                'REGISTRO WEBGIS - PUC MINAS CORACAO EUCARISTICO',
+                '================================================================================',
+                `ID: ${entry.id}`,
+                `STATUS: ${entry.status || 'pending'}`,
+                `DATA_ENVIO: ${entry.dataEnvio || new Date().toISOString()}`,
+                `DATA_OCORRENCIA: ${entry.data || ''}`,
+                `PERIODO: ${entry.periodo || ''}`,
+                `CATEGORIA: ${entry.categoria || 'vitimizacao'}`,
+                `SUBTIPO: ${entry.subtipo || 'Outro'}`,
+                `LATITUDE: ${Number(entry.lat).toFixed(6)}`,
+                `LONGITUDE: ${Number(entry.lng).toFixed(6)}`,
+                `IDADE: ${entry.idade || ''}`,
+                `SEXO: ${entry.sexo || 'Prefiro não informar'}`,
+                `REDS: ${entry.reds || 'Não'}`,
+                `DESCRICAO: ${escapeSingleLine(entry.descricao || '')}`,
+                `OBS_MODERACAO: ${escapeSingleLine(entry.moderatorNote || '')}`,
+                `MIDIA_NOME: ${entry.midiaNome || 'NENHUMA'}`,
+                `MIDIA_TIPO: ${entry.midiaTipo || 'NENHUMA'}`,
+                `MIDIA_DADOS: ${entry.midiaDados || 'NENHUMA'}`,
+                '--- FIM DO REGISTRO ---'
+            ];
+            return lines.join('\n');
+        }
+
+        function serializeEntriesToTxt(entries) {
+            if (!entries || !entries.length) return '# NENHUM REGISTRO ENCONTRADO\n';
+            return entries.map(serializeSingleEntryToTxt).join('\n\n') + '\n';
+        }
+
+        // Atalho oculto do pesquisador (Ctrl+Shift+T / Cmd+Shift+T) e funções de console
+        window.baixarTodasTxt = function() {
+            const content = serializeEntriesToTxt(allEntries);
+            downloadFile(content, 'respostas_webgis_puc_completo.txt', 'text/plain;charset=utf-8');
+        };
+        window.baixarPendentesTxt = function() {
+            const pending = allEntries.filter(e => e.status === 'pending');
+            const content = serializeEntriesToTxt(pending);
+            downloadFile(content, 'respostas_webgis_puc_pendentes.txt', 'text/plain;charset=utf-8');
+        };
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 't') {
+                e.preventDefault();
+                window.baixarTodasTxt();
+            }
+        });
+
+        // =========================================================================
+        // 5. SINCRONIZAÇÃO COM SERVIDOR + FILA DE REENVIO OFFLINE
+        // =========================================================================
+        function getRetryQueue() {
+            try {
+                const raw = localStorage.getItem(RETRY_QUEUE_KEY);
+                return raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveRetryQueue(queue) {
+            try {
+                localStorage.setItem(RETRY_QUEUE_KEY, JSON.stringify(queue));
+            } catch (e) {
+                console.warn('Falha ao gravar fila offline:', e);
+            }
+        }
+
+        async function postToAppsScript(payload) {
+            const res = await fetch(APPS_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload)
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const json = await res.json();
+            if (!json || json.ok !== true) throw new Error(json?.error || 'Resposta inválida do servidor');
+            return json;
+        }
+
+        async function processRetryQueue() {
+            if (!APPS_SCRIPT_URL) return;
+            const queue = getRetryQueue();
+            if (!queue.length) return;
+
+            const remaining = [];
+            for (const item of queue) {
+                try {
+                    await postToAppsScript(item);
+                } catch (err) {
+                    remaining.push(item);
+                }
+            }
+            saveRetryQueue(remaining);
+            if (remaining.length < queue.length) {
+                await syncFromServer(false);
+            }
+        }
+
+        window.addEventListener('online', () => {
+            processRetryQueue();
+        });
+
+        async function syncFromServer(showFeedback = false) {
+            if (!APPS_SCRIPT_URL) {
+                if (showFeedback) showToast("Dados atualizados.", "info");
+                refreshAllViews();
+                return;
+            }
+            try {
+                const res = await fetch(APPS_SCRIPT_URL);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                const remoteEntries = Array.isArray(data) ? data : (Array.isArray(data.entries) ? data.entries : []);
+
+                // Mescla registros do servidor com eventuais envios pendentes na fila offline
+                const queue = getRetryQueue();
+                const offlineCreates = queue.filter(q => q.action === 'create' && q.entry).map(q => q.entry);
+                const mergedMap = new Map();
+                remoteEntries.forEach(e => mergedMap.set(String(e.id), normalizeEntry(e)));
+                offlineCreates.forEach(e => {
+                    if (!mergedMap.has(String(e.id))) mergedMap.set(String(e.id), normalizeEntry(e));
+                });
+
+                allEntries = Array.from(mergedMap.values()).sort((a, b) => new Date(b.dataEnvio) - new Date(a.dataEnvio));
+                refreshAllViews();
+                if (showFeedback) showToast("Dados sincronizados com sucesso!", "success");
+            } catch (err) {
+                console.warn("Falha ao sincronizar:", err);
+                if (showFeedback) showToast("Não foi possível atualizar agora. Verifique sua conexão.", "warning");
+            }
+        }
+
+        function normalizeEntry(e) {
+            return {
+                id: String(e.id || Date.now()),
+                status: ['pending', 'approved', 'rejected'].includes(e.status) ? e.status : 'pending',
+                dataEnvio: e.dataEnvio || new Date().toISOString(),
+                data: e.data || '',
+                periodo: e.periodo || 'Noite',
+                categoria: e.categoria === 'medo' ? 'medo' : 'vitimizacao',
+                subtipo: e.subtipo || 'Outro',
+                lat: parseFloat(e.lat),
+                lng: parseFloat(e.lng),
+                idade: parseInt(e.idade, 10) || 0,
+                sexo: e.sexo || 'Prefiro não informar',
+                reds: e.reds || 'Não',
+                descricao: e.descricao || '',
+                moderatorNote: e.moderatorNote || e.obsModeracao || '',
+                midiaNome: e.midiaNome || 'NENHUMA',
+                midiaTipo: e.midiaTipo || 'NENHUMA',
+                midiaDados: e.midiaDados || 'NENHUMA'
+            };
+        }
+
+        // =========================================================================
+        // 6. DADOS DE DEMONSTRAÇÃO (11 REGISTROS: 8 APROVADOS + 3 PENDENTES)
+        // =========================================================================
+        function getDemoEntries() {
+            const now = Date.now();
+            const day = 86400000;
+            return [
+                {
+                    id: '1765000000001', status: 'approved', dataEnvio: new Date(now - 6 * day).toISOString(), data: '2026-12-05', periodo: 'Noite',
+                    categoria: 'vitimizacao', subtipo: 'Furto', lat: -19.922520, lng: -43.991020, idade: 21, sexo: 'Feminino', reds: 'Não',
+                    descricao: 'Celular furtado da mochila ao embarcar no ônibus lotado em frente à Portaria 1 na saída da aula.',
+                    moderatorNote: 'Confirmado em área de grande fluxo.', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                {
+                    id: '1765000000002', status: 'approved', dataEnvio: new Date(now - 5 * day).toISOString(), data: '2026-12-06', periodo: 'Noite',
+                    categoria: 'vitimizacao', subtipo: 'Roubo/Assalto', lat: -19.925500, lng: -43.993900, idade: 24, sexo: 'Masculino', reds: 'Sim',
+                    descricao: 'Abordagem por dois indivíduos de bicicleta na descida para o Metrô Vila Oeste, próximo à Portaria 4.',
+                    moderatorNote: 'Validado.', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                {
+                    id: '1765000000003', status: 'approved', dataEnvio: new Date(now - 4 * day).toISOString(), data: '2026-12-07', periodo: 'Noite',
+                    categoria: 'medo', subtipo: 'Local Escuro/Mal Iluminado', lat: -19.923600, lng: -43.995300, idade: 19, sexo: 'Feminino', reds: 'Não se aplica',
+                    descricao: 'Trecho muito escuro próximo à Portaria 3 na Av. 31 de Março. Postes apagados há semanas.',
+                    moderatorNote: '', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                {
+                    id: '1765000000004', status: 'approved', dataEnvio: new Date(now - 4 * day).toISOString(), data: '2026-12-07', periodo: 'Tarde',
+                    categoria: 'vitimizacao', subtipo: 'Assédio/Importunação', lat: -19.921100, lng: -43.993300, idade: 20, sexo: 'Feminino', reds: 'Não',
+                    descricao: 'Importunação verbal insistente por ocupantes de um carro parado próximo à Portaria 2.',
+                    moderatorNote: '', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                {
+                    id: '1765000000005', status: 'approved', dataEnvio: new Date(now - 3 * day).toISOString(), data: '2026-12-08', periodo: 'Madrugada',
+                    categoria: 'medo', subtipo: 'Local Deserto/Isolado', lat: -19.927400, lng: -43.994700, idade: 27, sexo: 'Masculino', reds: 'Não se aplica',
+                    descricao: 'Passarela de acesso ao Metrô Vila Oeste completamente deserta após as 22h30.',
+                    moderatorNote: '', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                {
+                    id: '1765000000006', status: 'approved', dataEnvio: new Date(now - 2 * day).toISOString(), data: '2026-12-09', periodo: 'Manhã',
+                    categoria: 'vitimizacao', subtipo: 'Furto', lat: -19.920400, lng: -43.990600, idade: 33, sexo: 'Feminino', reds: 'Sim',
+                    descricao: 'Estouro de vidro de veículo estacionado próximo à Praça da Federação no início da manhã.',
+                    moderatorNote: '', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                {
+                    id: '1765000000007', status: 'approved', dataEnvio: new Date(now - 2 * day).toISOString(), data: '2026-12-09', periodo: 'Noite',
+                    categoria: 'medo', subtipo: 'Ponto de Ônibus Inseguro', lat: -19.924500, lng: -43.991500, idade: 22, sexo: 'Feminino', reds: 'Não se aplica',
+                    descricao: 'Ponto de ônibus da Av. Dom José Gaspar próximo à Portaria 5 fica muito vazio após 21h40.',
+                    moderatorNote: '', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                {
+                    id: '1765000000008', status: 'approved', dataEnvio: new Date(now - 1 * day).toISOString(), data: '2026-12-10', periodo: 'Noite',
+                    categoria: 'vitimizacao', subtipo: 'Agressão/Ameaça', lat: -19.921600, lng: -43.995100, idade: 29, sexo: 'Outro', reds: 'Não',
+                    descricao: 'Ameaça verbal na esquina da Av. 31 de Março com Rua Coração Eucarístico de Jesus.',
+                    moderatorNote: '', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                // 3 Pendentes
+                {
+                    id: '1765000000009', status: 'pending', dataEnvio: new Date(now - 3600000 * 5).toISOString(), data: '2026-12-11', periodo: 'Tarde',
+                    categoria: 'vitimizacao', subtipo: 'Roubo/Assalto', lat: -19.925500, lng: -43.994100, idade: 18, sexo: 'Masculino', reds: 'Não',
+                    descricao: 'Levaram fone e relógio enquanto caminhava da Portaria 4 em direção à Via Expressa.',
+                    moderatorNote: '', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                {
+                    id: '1765000000010', status: 'pending', dataEnvio: new Date(now - 3600000 * 2).toISOString(), data: '2026-12-11', periodo: 'Tarde',
+                    categoria: 'medo', subtipo: 'Presença Suspeita', lat: -19.921300, lng: -43.992400, idade: 25, sexo: 'Feminino', reds: 'Não se aplica',
+                    descricao: 'Pouca movimentação e presença suspeita na calçada próxima à Portaria 2 no fim da tarde.',
+                    moderatorNote: '', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                },
+                {
+                    id: '1765000000011', status: 'pending', dataEnvio: new Date(now - 3600000 * 1).toISOString(), data: '2026-12-11', periodo: 'Manhã',
+                    categoria: 'vitimizacao', subtipo: 'Furto', lat: -19.922900, lng: -43.990800, idade: 42, sexo: 'Feminino', reds: 'Sim',
+                    descricao: 'Carteira furtada na fila do ponto de ônibus da Av. Dom José Gaspar (sentido Centro).',
+                    moderatorNote: '', midiaNome: 'NENHUMA', midiaTipo: 'NENHUMA', midiaDados: 'NENHUMA'
+                }
+            ];
+        }
+
+        function saveDemoLocal() {
+            if (!APPS_SCRIPT_URL) {
+                try { localStorage.setItem(LOCAL_DEMO_KEY, JSON.stringify(allEntries)); } catch (e) {}
+            }
+        }
+
+        async function loadInitialData() {
+            if (APPS_SCRIPT_URL) {
+                await processRetryQueue();
+                await syncFromServer(false);
+            } else {
+                const raw = localStorage.getItem(LOCAL_DEMO_KEY);
+                if (raw) {
+                    try { allEntries = JSON.parse(raw).map(normalizeEntry); } catch (e) { allEntries = getDemoEntries(); }
+                } else {
+                    allEntries = getDemoEntries();
+                    saveDemoLocal();
+                }
+                refreshAllViews();
+            }
+        }
+
+        // =========================================================================
+        // 7. INICIALIZAÇÃO DO MAPA LEAFLET (PADRÃO: ESRI SATÉLITE)
+        // =========================================================================
+        function initMap() {
+            const esriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '&copy; Esri World Imagery', maxZoom: 19
+            });
+            const esriLabels = L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+                attribution: '&copy; Esri', maxZoom: 19
+            });
+            const esriSatLabels = L.layerGroup([
+                L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '&copy; Esri', maxZoom: 19 }),
+                esriLabels
+            ]);
+            const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap', maxZoom: 19
+            });
+            const positron = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; CARTO', maxZoom: 19
+            });
+
+            map = L.map('map', {
+                center: CAMPUS_CENTER,
+                zoom: CAMPUS_ZOOM,
+                layers: [esriSat], // PADRÃO: Esri World Imagery
+                zoomControl: true
+            });
+
+            // Polígono do Campus (Alto contraste amarelo sobre satélite)
+            campusLayer = L.layerGroup().addTo(map);
+            L.polygon(CAMPUS_POLYGON_COORDS, {
+                color: '#fde047',
+                weight: 3,
+                fillColor: '#fde047',
+                fillOpacity: 0.16,
+                dashArray: '6, 4'
+            }).bindPopup(`
+                <div class="text-xs">
+                    <strong class="text-puc-900 text-sm">Campus PUC Minas</strong><br>
+                    Coração Eucarístico — Belo Horizonte/MG<br>
+                    <span class="text-slate-500">Av. Dom José Gaspar, 500</span>
+                </div>
+            `).addTo(campusLayer);
+
+            // 5 Portarias do Campus
+            portariasLayer = L.layerGroup().addTo(map);
+            PORTARIAS.forEach(p => {
+                const icon = L.divIcon({
+                    html: `<div class="custom-pin" style="width:28px;height:28px;background:#1e3a8a;border-color:#fde047;font-size:11px;font-weight:700;">${p.id}</div>`,
+                    className: '',
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14]
+                });
+                L.marker([p.lat, p.lng], { icon })
+                    .bindTooltip(`${p.nome}`, { permanent: false, direction: 'top', className: 'portaria-tooltip' })
+                    .bindPopup(`<div class="text-xs"><strong class="text-puc-900">${p.nome}</strong><br>${p.desc}</div>`)
+                    .addTo(portariasLayer);
+            });
+
+            // Camadas dinâmicas
+            busLayer = L.layerGroup().addTo(map);
+            pointsLayer = L.layerGroup().addTo(map);
+            clusterLayer = L.markerClusterGroup({
+                showCoverageOnHover: false,
+                iconCreateFunction: (cluster) => {
+                    const count = cluster.getChildCount();
+                    const size = count < 10 ? 34 : 42;
+                    return L.divIcon({
+                        html: `<div class="custom-cluster-icon" style="width:${size}px;height:${size}px;">${count}</div>`,
+                        className: '',
+                        iconSize: [size, size]
+                    });
+                }
+            });
+
+            // Controle de Mapas Base e Sobreposições
+            const baseMaps = {
+                "Esri Satélite (Padrão)": esriSat,
+                "Esri Satélite + Rótulos": esriSatLabels,
+                "OpenStreetMap": osm,
+                "CartoDB Positron": positron
+            };
+            const overlays = {
+                "Campus PUC Minas": campusLayer,
+                "Portarias da PUC (5)": portariasLayer,
+                "Pontos de Ônibus (PBH)": busLayer
+            };
+            L.control.layers(baseMaps, overlays, { position: 'topright' }).addTo(map);
+
+            // Clique no mapa para geocodificação
+            map.on('click', (e) => {
+                setSelectedLocation(e.latlng.lat, e.latlng.lng);
+            });
+
+            // Carrega Pontos de Ônibus via WFS PBH (com fallback automático)
+            loadBusStops();
+        }
+
+        function setSelectedLocation(lat, lng) {
+            selectedLatLng = { lat, lng };
+            document.getElementById('input-lat').value = lat.toFixed(6);
+            document.getElementById('input-lng').value = lng.toFixed(6);
+
+            if (tempMarker) map.removeLayer(tempMarker);
+            const pinIcon = L.divIcon({
+                html: `<div class="custom-pin" style="width:32px;height:32px;background:#2563eb;"><i class="fa-solid fa-location-dot text-sm"></i></div>`,
+                className: '',
+                iconSize: [32, 32],
+                iconAnchor: [16, 16]
+            });
+            tempMarker = L.marker([lat, lng], { icon: pinIcon, draggable: true }).addTo(map);
+            tempMarker.bindPopup('<div class="text-xs font-semibold text-puc-800">Local selecionado (arraste para ajustar)</div>').openPopup();
+            tempMarker.on('dragend', (ev) => {
+                const pos = ev.target.getLatLng();
+                selectedLatLng = { lat: pos.lat, lng: pos.lng };
+                document.getElementById('input-lat').value = pos.lat.toFixed(6);
+                document.getElementById('input-lng').value = pos.lng.toFixed(6);
+            });
+        }
+
+        function centerOnCampus() {
+            map.setView(CAMPUS_CENTER, CAMPUS_ZOOM, { animate: true });
+        }
+
+        function locateUser() {
+            if (!('geolocation' in navigator)) {
+                showToast("Geolocalização não suportada neste navegador.", "warning");
+                return;
+            }
+            showToast("Obtendo sua localização...", "info");
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const { latitude, longitude } = pos.coords;
+                    map.setView([latitude, longitude], 17);
+                    if (userGpsMarker) map.removeLayer(userGpsMarker);
+                    const gpsIcon = L.divIcon({ html: '<div class="user-gps-pin"></div>', className: '', iconSize: [20, 20], iconAnchor: [10, 10] });
+                    userGpsMarker = L.marker([latitude, longitude], { icon: gpsIcon }).addTo(map).bindPopup("Sua localização atual");
+                    setSelectedLocation(latitude, longitude);
+                    showToast("Localização marcada no mapa!", "success");
+                },
+                () => showToast("Não foi possível obter o GPS. Clique diretamente no mapa.", "warning"),
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        // =========================================================================
+        // 8. CAMADA DE PONTOS DE ÔNIBUS (WFS PBH + FALLBACK LOCAL)
+        // =========================================================================
+        async function loadBusStops() {
+            const statusEl = document.getElementById('wfs-status-label');
+            try {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 5000);
+                const res = await fetch(WFS_PBH_URL, { signal: controller.signal });
+                clearTimeout(timer);
+                if (!res.ok) throw new Error('WFS indisponível');
+                const geojson = await res.json();
+                if (!geojson || !geojson.features || !geojson.features.length) throw new Error('Sem feições');
+                renderBusStopsLayer(geojson);
+                statusEl.textContent = `WFS PBH ativo (${geojson.features.length} pontos)`;
+            } catch (err) {
+                renderBusStopsLayer(FALLBACK_BUS_STOPS);
+                statusEl.textContent = `Base local PBH carregada (${FALLBACK_BUS_STOPS.features.length} pontos)`;
+            }
+        }
+
+        function renderBusStopsLayer(geojson) {
+            busLayer.clearLayers();
+            busStopsCoords = [];
+            const busIcon = L.divIcon({
+                html: `<div class="bus-pin" style="width:22px;height:22px;font-size:10px;"><i class="fa-solid fa-bus"></i></div>`,
+                className: '',
+                iconSize: [22, 22],
+                iconAnchor: [11, 11]
+            });
+
+            geojson.features.forEach(f => {
+                if (!f.geometry || f.geometry.type !== 'Point') return;
+                const [lng, lat] = f.geometry.coordinates;
+                busStopsCoords.push({ lat, lng, nome: f.properties?.nome || f.properties?.DESCRICAO || 'Ponto de Ônibus' });
+                const nome = f.properties?.nome || f.properties?.DESCRICAO || 'Ponto de Ônibus PBH';
+                const linhas = f.properties?.linhas ? `<br><span class="text-slate-500">Linhas: ${f.properties.linhas}</span>` : '';
+                L.marker([lat, lng], { icon: busIcon })
+                    .bindPopup(`<div class="text-xs"><strong class="text-sky-700"><i class="fa-solid fa-bus mr-1"></i>${nome}</strong>${linhas}</div>`)
+                    .addTo(busLayer);
+            });
+        }
+
+        // =========================================================================
+        // 9. CÁLCULO ESPACIAL (HAVERSINE)
+        // =========================================================================
+        function haversineMeters(lat1, lng1, lat2, lng2) {
+            const R = 6371000;
+            const toRad = d => d * Math.PI / 180;
+            const dLat = toRad(lat2 - lat1);
+            const dLng = toRad(lng2 - lng1);
+            const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function getNearestPortaria(lat, lng) {
+            let best = PORTARIAS[0], minDist = Infinity;
+            PORTARIAS.forEach(p => {
+                const d = haversineMeters(lat, lng, p.lat, p.lng);
+                if (d < minDist) { minDist = d; best = p; }
+            });
+            return { portaria: best, distance: Math.round(minDist) };
+        }
+
+        function getNearestBusStop(lat, lng) {
+            if (!busStopsCoords.length) return { nome: '—', distance: 0 };
+            let best = busStopsCoords[0], minDist = Infinity;
+            busStopsCoords.forEach(b => {
+                const d = haversineMeters(lat, lng, b.lat, b.lng);
+                if (d < minDist) { minDist = d; best = b; }
+            });
+            return { nome: best.nome, distance: Math.round(minDist) };
+        }
+
+        // =========================================================================
+        // 10. FORMULÁRIO DE CONTRIBUIÇÃO E COMPRESSÃO DE MÍDIA
+        // =========================================================================
+        function updateSubtypeOptions() {
+            const cat = document.querySelector('input[name="categoria"]:checked').value;
+            const sel = document.getElementById('input-subtipo');
+            sel.innerHTML = SUBTIPOS[cat].map(s => `<option value="${s}">${s}</option>`).join('');
+            populateFilterSubtypes();
+        }
+
+        function populateFilterSubtypes() {
+            const sel = document.getElementById('filter-subtipo');
+            const all = [...new Set([...SUBTIPOS.vitimizacao, ...SUBTIPOS.medo])];
+            sel.innerHTML = `<option value="todos">Todos</option>` + all.map(s => `<option value="${s}">${s}</option>`).join('');
+        }
+
+        function handleMediaSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const previewBox = document.getElementById('media-preview-box');
+
+            if (file.type.startsWith('image/')) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const maxDim = 900;
+                        let { width, height } = img;
+                        if (width > maxDim || height > maxDim) {
+                            if (width > height) { height = Math.round(height * maxDim / width); width = maxDim; }
+                            else { width = Math.round(width * maxDim / height); height = maxDim; }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = width;
+                        canvas.height = height;
+                        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                        const compressed = canvas.toDataURL('image/jpeg', 0.72);
+                        currentMedia = { name: file.name, type: 'image/jpeg', data: compressed };
+                        previewBox.innerHTML = `
+                            <div class="relative rounded-xl overflow-hidden border border-slate-200">
+                                <img src="${compressed}" class="w-full h-36 object-cover" alt="Prévia">
+                                <button type="button" onclick="clearMedia()" class="absolute top-2 right-2 bg-slate-900/80 text-white w-6 h-6 rounded-full text-xs"><i class="fa-solid fa-xmark"></i></button>
+                            </div>`;
+                        previewBox.classList.remove('hidden');
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            } else if (file.type.startsWith('video/')) {
+                if (file.size > 4 * 1024 * 1024) {
+                    showToast("O vídeo excede o limite de 4 MB. Selecione um vídeo mais curto ou envie o relato sem vídeo.", "warning");
+                    event.target.value = '';
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    currentMedia = { name: file.name, type: file.type, data: e.target.result };
+                    previewBox.innerHTML = `
+                        <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-900">
+                            <video src="${e.target.result}" controls class="w-full max-h-40"></video>
+                            <button type="button" onclick="clearMedia()" class="absolute top-2 right-2 bg-slate-900/80 text-white w-6 h-6 rounded-full text-xs"><i class="fa-solid fa-xmark"></i></button>
+                        </div>`;
+                    previewBox.classList.remove('hidden');
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function clearMedia() {
+            currentMedia = null;
+            document.getElementById('input-media').value = '';
+            const box = document.getElementById('media-preview-box');
+            box.innerHTML = '';
+            box.classList.add('hidden');
+        }
+
+        document.getElementById('occurrence-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!selectedLatLng) {
+                showToast("Por favor, clique no mapa ou use o GPS para marcar o local do ocorrido.", "warning");
+                return;
+            }
+
+            const btn = document.getElementById('btn-submit-occurrence');
+            const btnText = document.getElementById('btn-submit-text');
+            btn.disabled = true;
+            btnText.textContent = 'Enviando...';
+
+            const entry = {
+                id: String(Date.now()),
+                status: 'pending',
+                dataEnvio: new Date().toISOString(),
+                data: document.getElementById('input-data').value,
+                periodo: document.getElementById('input-periodo').value,
+                categoria: document.querySelector('input[name="categoria"]:checked').value,
+                subtipo: document.getElementById('input-subtipo').value,
+                lat: selectedLatLng.lat,
+                lng: selectedLatLng.lng,
+                idade: parseInt(document.getElementById('input-idade').value, 10),
+                sexo: document.getElementById('input-sexo').value,
+                reds: document.getElementById('input-reds').value,
+                descricao: document.getElementById('input-descricao').value.trim(),
+                moderatorNote: '',
+                midiaNome: currentMedia ? currentMedia.name : 'NENHUMA',
+                midiaTipo: currentMedia ? currentMedia.type : 'NENHUMA',
+                midiaDados: currentMedia ? currentMedia.data : 'NENHUMA'
+            };
+
+            const txtContent = serializeSingleEntryToTxt(entry);
+            const filename = `relato_${entry.id}_${entry.categoria}.txt`;
+
+            if (APPS_SCRIPT_URL) {
+                const payload = { action: 'create', filename, txtContent, entry };
+                try {
+                    await postToAppsScript(payload);
+                    allEntries.unshift(entry);
+                    showToast("Relato enviado com sucesso para avaliação da equipe!", "success");
+                } catch (err) {
+                    const queue = getRetryQueue();
+                    queue.push(payload);
+                    saveRetryQueue(queue);
+                    allEntries.unshift(entry);
+                    showToast("Relato registrado! Ele será enviado automaticamente assim que a conexão estabilizar.", "info");
+                }
+            } else {
+                allEntries.unshift(entry);
+                saveDemoLocal();
+                showToast("Relato enviado com sucesso para avaliação da equipe!", "success");
+            }
+
+            // Limpa formulário
+            document.getElementById('occurrence-form').reset();
+            setDefaultDate();
+            updateSubtypeOptions();
+            clearMedia();
+            if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
+            selectedLatLng = null;
+            document.getElementById('input-lat').value = '';
+            document.getElementById('input-lng').value = '';
+
+            btn.disabled = false;
+            btnText.textContent = 'Enviar Relato';
+            refreshAllViews();
+        });
+
+        // =========================================================================
+        // 11. VISUALIZAÇÃO DO LEITOR (PONTOS, CLUSTERS E MAPA DE CALOR)
+        // =========================================================================
+        function getFilteredApprovedEntries() {
+            const tipo = document.getElementById('filter-tipo').value;
+            const subtipo = document.getElementById('filter-subtipo').value;
+            const sexo = document.getElementById('filter-sexo').value;
+            const reds = document.getElementById('filter-reds').value;
+            const periodo = document.getElementById('filter-periodo').value;
+
+            return allEntries.filter(e => {
+                if (e.status !== 'approved') return false;
+                if (tipo !== 'todos' && e.categoria !== tipo) return false;
+                if (subtipo !== 'todos' && e.subtipo !== subtipo) return false;
+                if (sexo !== 'todos' && e.sexo !== sexo) return false;
+                if (reds !== 'todos' && e.reds !== reds) return false;
+                if (periodo !== 'todos' && e.periodo !== periodo) return false;
+                return true;
+            });
+        }
+
+        function setViewMode(mode) {
+            currentViewMode = mode;
+            ['points', 'clusters', 'heatmap'].forEach(m => {
+                const btn = document.getElementById(`view-${m}`);
+                if (m === mode) {
+                    btn.className = 'view-mode-btn py-2 px-2 rounded-xl text-xs font-semibold border transition flex flex-col items-center gap-1 bg-puc-700 text-white border-puc-700';
+                } else {
+                    btn.className = 'view-mode-btn py-2 px-2 rounded-xl text-xs font-semibold border transition flex flex-col items-center gap-1 bg-white text-slate-600 border-slate-200 hover:bg-slate-50';
+                }
+            });
+            renderPublicMapData();
+        }
+
+        function resetMapFilters() {
+            document.getElementById('filter-tipo').value = 'todos';
+            document.getElementById('filter-subtipo').value = 'todos';
+            document.getElementById('filter-sexo').value = 'todos';
+            document.getElementById('filter-reds').value = 'todos';
+            document.getElementById('filter-periodo').value = 'todos';
+            renderPublicMapData();
+        }
+
+        function buildEntryPopup(e) {
+            const isVit = e.categoria === 'vitimizacao';
+            const badgeClass = isVit ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800';
+            const catLabel = isVit ? 'Vitimização' : 'Sensação de Medo';
+            const nearP = getNearestPortaria(e.lat, e.lng);
+            const nearB = getNearestBusStop(e.lat, e.lng);
+
+            let mediaHtml = '';
+            if (e.midiaDados && e.midiaDados !== 'NENHUMA') {
+                if (e.midiaTipo.startsWith('image/')) {
+                    mediaHtml = `<img src="${e.midiaDados}" class="w-full h-32 object-cover rounded-lg mt-2 border border-slate-200" alt="Anexo">`;
+                } else if (e.midiaTipo.startsWith('video/')) {
+                    mediaHtml = `<video src="${e.midiaDados}" controls class="w-full max-h-36 rounded-lg mt-2"></video>`;
+                }
+            }
+
+            return `
+                <div class="w-60 text-xs space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${badgeClass}">${catLabel}</span>
+                        <span class="text-[10px] text-slate-400">${e.data || ''} • ${e.periodo}</span>
+                    </div>
+                    <h4 class="font-bold text-slate-800 text-sm">${escapeHtml(e.subtipo)}</h4>
+                    <p class="text-slate-600 leading-relaxed">${escapeHtml(e.descricao)}</p>
+                    <div class="grid grid-cols-2 gap-1 pt-1 border-t border-slate-100 text-[11px] text-slate-600">
+                        <div><strong>Idade:</strong> ${e.idade} anos</div>
+                        <div><strong>Sexo:</strong> ${escapeHtml(e.sexo)}</div>
+                        <div class="col-span-2"><strong>REDS:</strong> ${escapeHtml(e.reds)}</div>
+                        <div class="col-span-2 text-[10px] text-slate-500">
+                            <i class="fa-solid fa-door-open text-puc-700 mr-1"></i>${nearP.portaria.nome} (${nearP.distance} m)
+                        </div>
+                        <div class="col-span-2 text-[10px] text-slate-500">
+                            <i class="fa-solid fa-bus text-sky-600 mr-1"></i>Ônibus mais próximo: ${nearB.distance} m
+                        </div>
+                    </div>
+                    ${mediaHtml}
+                </div>`;
+        }
+
+        function renderPublicMapData() {
+            const entries = getFilteredApprovedEntries();
+            pointsLayer.clearLayers();
+            clusterLayer.clearLayers();
+            if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
+            if (map.hasLayer(pointsLayer)) map.removeLayer(pointsLayer);
+            if (map.hasLayer(clusterLayer)) map.removeLayer(clusterLayer);
+
+            if (currentViewMode === 'heatmap') {
+                const heatPoints = entries.map(e => [e.lat, e.lng, e.categoria === 'vitimizacao' ? 1.0 : 0.65]);
+                heatLayer = L.heatLayer(heatPoints, { radius: 28, blur: 18, maxZoom: 17 }).addTo(map);
+            } else {
+                entries.forEach(e => {
+                    const isVit = e.categoria === 'vitimizacao';
+                    const color = isVit ? '#dc2626' : '#f59e0b';
+                    const iconName = isVit ? 'fa-triangle-exclamation' : 'fa-eye';
+                    const icon = L.divIcon({
+                        html: `<div class="custom-pin" style="width:28px;height:28px;background:${color};font-size:12px;"><i class="fa-solid ${iconName}"></i></div>`,
+                        className: '',
+                        iconSize: [28, 28],
+                        iconAnchor: [14, 14]
+                    });
+                    const marker = L.marker([e.lat, e.lng], { icon }).bindPopup(buildEntryPopup(e));
+                    if (currentViewMode === 'clusters') clusterLayer.addLayer(marker);
+                    else pointsLayer.addLayer(marker);
+                });
+                if (currentViewMode === 'clusters') map.addLayer(clusterLayer);
+                else map.addLayer(pointsLayer);
+            }
+
+            // Atualiza lista lateral
+            document.getElementById('approved-list-count').textContent = entries.length;
+            const listEl = document.getElementById('approved-list');
+            if (!entries.length) {
+                listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Nenhuma ocorrência encontrada com os filtros atuais.</p>`;
+                return;
+            }
+            listEl.innerHTML = entries.map(e => {
+                const isVit = e.categoria === 'vitimizacao';
+                return `
+                    <div onclick="focusOnMapPoint(${e.lat}, ${e.lng})" class="cursor-pointer bg-white border border-slate-200 hover:border-puc-600 rounded-xl p-3 transition shadow-sm">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isVit ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}">
+                                ${isVit ? 'Vitimização' : 'Medo'} • ${escapeHtml(e.subtipo)}
+                            </span>
+                            <span class="text-[10px] text-slate-400">${e.periodo}</span>
+                        </div>
+                        <p class="text-xs text-slate-600 line-clamp-2">${escapeHtml(e.descricao)}</p>
+                    </div>`;
+            }).join('');
+        }
+
+        function focusOnMapPoint(lat, lng) {
+            map.setView([lat, lng], 18, { animate: true });
+            if (window.innerWidth < 768) toggleSidebar();
+        }
+
+        // =========================================================================
+        // 12. MÓDULO 2: PAINEL DO MODERADOR
+        // =========================================================================
+        function setModFilter(status) {
+            currentModFilter = status;
+            ['pending', 'approved', 'rejected', 'todos'].forEach(s => {
+                const btn = document.getElementById(`mod-tab-${s}`);
+                btn.className = s === status
+                    ? 'mod-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-white text-puc-900 shadow-sm'
+                    : 'mod-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900';
+            });
+            renderModeratorQueue();
+        }
+
+        function renderModeratorQueue() {
+            const pending = allEntries.filter(e => e.status === 'pending').length;
+            const approved = allEntries.filter(e => e.status === 'approved').length;
+            const rejected = allEntries.filter(e => e.status === 'rejected').length;
+
+            document.getElementById('badge-pending').textContent = pending;
+            document.getElementById('count-pending').textContent = pending;
+            document.getElementById('count-approved').textContent = approved;
+            document.getElementById('count-rejected').textContent = rejected;
+            document.getElementById('count-todos').textContent = allEntries.length;
+
+            const filtered = currentModFilter === 'todos' ? allEntries : allEntries.filter(e => e.status === currentModFilter);
+            const container = document.getElementById('moderator-queue');
+
+            if (!filtered.length) {
+                container.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-sm">Nenhum registro nesta fila.</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(e => {
+                const isVit = e.categoria === 'vitimizacao';
+                const statusBadge = e.status === 'approved'
+                    ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">Aprovado</span>'
+                    : e.status === 'rejected'
+                        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-600">Rejeitado</span>'
+                        : '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Pendente</span>';
+
+                let mediaHtml = '';
+                if (e.midiaDados && e.midiaDados !== 'NENHUMA') {
+                    if (e.midiaTipo.startsWith('image/')) {
+                        mediaHtml = `<img src="${e.midiaDados}" class="w-full h-40 object-cover rounded-xl border border-slate-200" alt="Anexo">`;
+                    } else if (e.midiaTipo.startsWith('video/')) {
+                        mediaHtml = `<video src="${e.midiaDados}" controls class="w-full max-h-44 rounded-xl bg-black"></video>`;
+                    }
+                }
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between gap-4">
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isVit ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}">
+                                        ${isVit ? 'Vitimização' : 'Medo'}
+                                    </span>
+                                    <span class="font-bold text-sm text-slate-800">${escapeHtml(e.subtipo)}</span>
+                                </div>
+                                ${statusBadge}
+                            </div>
+
+                            <p class="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">${escapeHtml(e.descricao)}</p>
+
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600">
+                                <div><strong class="block text-slate-400">Data / Período</strong>${e.data || '—'} (${e.periodo})</div>
+                                <div><strong class="block text-slate-400">Idade</strong>${e.idade} anos</div>
+                                <div><strong class="block text-slate-400">Sexo</strong>${escapeHtml(e.sexo)}</div>
+                                <div><strong class="block text-slate-400">REDS</strong>${escapeHtml(e.reds)}</div>
+                            </div>
+
+                            ${mediaHtml}
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Observação interna da moderação</label>
+                                <input type="text" id="note-${e.id}" value="${escapeHtml(e.moderatorNote || '')}" placeholder="Opcional..." class="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 focus:ring-2 focus:ring-puc-600 focus:outline-none">
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                            <button onclick="openMiniMapModal(${e.lat}, ${e.lng}, '${escapeHtml(e.subtipo)}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-puc-700 transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-map-location-dot"></i> Conferir no Mapa
+                            </button>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="moderateEntry('${e.id}', 'approved')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition">
+                                    <i class="fa-solid fa-check mr-1"></i>Aprovar
+                                </button>
+                                <button onclick="moderateEntry('${e.id}', 'rejected')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-600 text-white transition">
+                                    <i class="fa-solid fa-ban mr-1"></i>Rejeitar
+                                </button>
+                                <button onclick="requestDeleteEntry('${e.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-red-50 hover:bg-red-100 text-red-600 transition" title="Excluir">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        async function moderateEntry(id, newStatus) {
+            const entry = allEntries.find(e => String(e.id) === String(id));
+            if (!entry) return;
+            const noteInput = document.getElementById(`note-${id}`);
+            entry.status = newStatus;
+            entry.moderatorNote = noteInput ? noteInput.value.trim() : entry.moderatorNote;
+
+            if (APPS_SCRIPT_URL) {
+                const payload = {
+                    action: 'moderate',
+                    id: entry.id,
+                    status: newStatus,
+                    moderatorNote: entry.moderatorNote,
+                    txtContent: serializeSingleEntryToTxt(entry)
+                };
+                try {
+                    await postToAppsScript(payload);
+                } catch (err) {
+                    const queue = getRetryQueue();
+                    queue.push(payload);
+                    saveRetryQueue(queue);
+                }
+            } else {
+                saveDemoLocal();
+            }
+
+            refreshAllViews();
+            showToast(newStatus === 'approved' ? "Registro aprovado e publicado no mapa!" : "Registro rejeitado.", "success");
+        }
+
+        function requestDeleteEntry(id) {
+            openConfirmModal("Excluir Registro", "Deseja excluir permanentemente este registro?", async () => {
+                allEntries = allEntries.filter(e => String(e.id) !== String(id));
+                if (APPS_SCRIPT_URL) {
+                    const payload = { action: 'delete', id: String(id) };
+                    try {
+                        await postToAppsScript(payload);
+                    } catch (err) {
+                        const queue = getRetryQueue();
+                        queue.push(payload);
+                        saveRetryQueue(queue);
+                    }
+                } else {
+                    saveDemoLocal();
+                }
+                refreshAllViews();
+                showToast("Registro excluído.", "info");
+            });
+        }
+
+        function openMiniMapModal(lat, lng, title) {
+            document.getElementById('modal-map-title').textContent = `Conferência Espacial — ${title}`;
+            document.getElementById('modal-map-coords').textContent = `Coordenadas: ${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+            document.getElementById('modal-map').classList.remove('hidden');
+
+            setTimeout(() => {
+                if (miniMap) miniMap.remove();
+                miniMap = L.map('modal-mini-map').setView([lat, lng], 17);
+                L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                    attribution: '&copy; Esri', maxZoom: 19
+                }).addTo(miniMap);
+                L.polygon(CAMPUS_POLYGON_COORDS, { color: '#fde047', weight: 2.5, fillColor: '#fde047', fillOpacity: 0.16 }).addTo(miniMap);
+                PORTARIAS.forEach(p => {
+                    const icon = L.divIcon({
+                        html: `<div class="custom-pin" style="width:22px;height:22px;background:#1e3a8a;border-color:#fde047;font-size:9px;font-weight:700;">${p.id}</div>`,
+                        className: '', iconSize: [22, 22], iconAnchor: [11, 11]
+                    });
+                    L.marker([p.lat, p.lng], { icon }).addTo(miniMap);
+                });
+                L.marker([lat, lng]).addTo(miniMap).bindPopup(title).openPopup();
+            }, 120);
+        }
+
+        function closeMapModal() {
+            document.getElementById('modal-map').classList.add('hidden');
+        }
+
+        // =========================================================================
+        // 13. MÓDULO 3: PAINEL DO ANALISTA (KPIS, 6 GRÁFICOS, TABELA E EXPORTAÇÃO)
+        // =========================================================================
+        function getAnalystDataset() {
+            const scope = document.getElementById('analyst-filter-status').value;
+            return scope === 'approved' ? allEntries.filter(e => e.status === 'approved') : allEntries;
+        }
+
+        function renderAnalytics() {
+            const data = getAnalystDataset();
+            const total = data.length;
+            const vit = data.filter(e => e.categoria === 'vitimizacao');
+            const medo = data.filter(e => e.categoria === 'medo');
+
+            document.getElementById('kpi-total').textContent = total;
+            const pVit = total ? Math.round((vit.length / total) * 100) : 0;
+            const pMedo = total ? 100 - pVit : 0;
+            document.getElementById('kpi-ratio').textContent = `${pVit}% / ${pMedo}%`;
+
+            const vitSemReds = vit.filter(e => e.reds === 'Não').length;
+            const subnot = vit.length ? Math.round((vitSemReds / vit.length) * 100) : 0;
+            document.getElementById('kpi-subnotificacao').textContent = `${subnot}%`;
+
+            const distBus = data.map(e => getNearestBusStop(e.lat, e.lng).distance).filter(d => d > 0);
+            const avgBus = distBus.length ? Math.round(distBus.reduce((a, b) => a + b, 0) / distBus.length) : 0;
+            document.getElementById('kpi-dist-bus').textContent = distBus.length ? `${avgBus} m` : '—';
+
+            const portariaCounts = {};
+            PORTARIAS.forEach(p => portariaCounts[p.nome] = 0);
+            data.forEach(e => {
+                const np = getNearestPortaria(e.lat, e.lng).portaria.nome;
+                portariaCounts[np] = (portariaCounts[np] || 0) + 1;
+            });
+            const sortedP = Object.entries(portariaCounts).sort((a, b) => b[1] - a[1]);
+            if (total && sortedP.length) {
+                document.getElementById('kpi-portaria-critica').textContent = sortedP[0][0];
+                document.getElementById('kpi-portaria-count').textContent = `${sortedP[0][1]} ocorrência(s) próxima(s)`;
+            } else {
+                document.getElementById('kpi-portaria-critica').textContent = '—';
+                document.getElementById('kpi-portaria-count').textContent = 'Sem dados';
+            }
+
+            // 1. Rosca: Vitimização vs. Medo
+            drawChart('chart-tipo', 'doughnut', {
+                labels: ['Vitimização', 'Sensação de Medo'],
+                datasets: [{ data: [vit.length, medo.length], backgroundColor: ['#dc2626', '#f59e0b'] }]
+            });
+
+            // 2. Barras Horizontais: Subtipos
+            const subMap = {};
+            data.forEach(e => subMap[e.subtipo] = (subMap[e.subtipo] || 0) + 1);
+            const subEntries = Object.entries(subMap).sort((a, b) => b[1] - a[1]);
+            drawChart('chart-subtipo', 'bar', {
+                labels: subEntries.map(x => x[0]),
+                datasets: [{ label: 'Ocorrências', data: subEntries.map(x => x[1]), backgroundColor: '#1e40af', borderRadius: 6 }]
+            }, { indexAxis: 'y', plugins: { legend: { display: false } } });
+
+            // 3. Pizza/Rosca: REDS entre Vitimizações
+            const redsSim = vit.filter(e => e.reds === 'Sim').length;
+            const redsNao = vit.filter(e => e.reds === 'Não').length;
+            const redsNa = vit.filter(e => e.reds === 'Não se aplica').length;
+            drawChart('chart-reds', 'doughnut', {
+                labels: ['Com REDS (Sim)', 'Sem REDS (Cifra Oculta)', 'Não se aplica'],
+                datasets: [{ data: [redsSim, redsNao, redsNa], backgroundColor: ['#10b981', '#ef4444', '#94a3b8'] }]
+            });
+
+            // 4. Barras: Faixa Etária
+            const faixas = { '<20': 0, '20-24': 0, '25-29': 0, '30-39': 0, '40+': 0 };
+            data.forEach(e => {
+                const i = e.idade;
+                if (i < 20) faixas['<20']++;
+                else if (i <= 24) faixas['20-24']++;
+                else if (i <= 29) faixas['25-29']++;
+                else if (i <= 39) faixas['30-39']++;
+                else faixas['40+']++;
+            });
+            drawChart('chart-idade', 'bar', {
+                labels: Object.keys(faixas),
+                datasets: [{ label: 'Registros', data: Object.values(faixas), backgroundColor: '#0284c7', borderRadius: 6 }]
+            }, { plugins: { legend: { display: false } } });
+
+            // 5. Rosca: Sexo / Gênero
+            const sexoMap = { 'Feminino': 0, 'Masculino': 0, 'Outro': 0, 'Prefiro não informar': 0 };
+            data.forEach(e => { sexoMap[e.sexo] = (sexoMap[e.sexo] || 0) + 1; });
+            drawChart('chart-sexo', 'doughnut', {
+                labels: Object.keys(sexoMap),
+                datasets: [{ data: Object.values(sexoMap), backgroundColor: ['#ec4899', '#3b82f6', '#8b5cf6', '#94a3b8'] }]
+            });
+
+            // 6. Barras: Período do Dia e Proximidade às Portarias
+            const periodos = ['Manhã', 'Tarde', 'Noite', 'Madrugada'];
+            const pCounts = periodos.map(p => data.filter(e => e.periodo === p).length);
+            drawChart('chart-periodo-portaria', 'bar', {
+                labels: [...periodos, ...PORTARIAS.map(p => p.id)],
+                datasets: [{
+                    label: 'Ocorrências',
+                    data: [...pCounts, ...PORTARIAS.map(p => portariaCounts[p.nome] || 0)],
+                    backgroundColor: ['#38bdf8', '#f59e0b', '#1e3a8a', '#0f172a', '#10b981', '#10b981', '#10b981', '#10b981', '#10b981'],
+                    borderRadius: 6
+                }]
+            }, { plugins: { legend: { display: false } } });
+
+            renderAnalystTable();
+        }
+
+        function drawChart(canvasId, type, data, extraOptions = {}) {
+            if (charts[canvasId]) charts[canvasId].destroy();
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            charts[canvasId] = new Chart(ctx, {
+                type,
+                data,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    ...extraOptions
+                }
+            });
+        }
+
+        function renderAnalystTable() {
+            const q = (document.getElementById('analyst-search').value || '').toLowerCase();
+            const data = getAnalystDataset().filter(e => {
+                if (!q) return true;
+                return `${e.subtipo} ${e.descricao} ${e.sexo} ${e.periodo} ${e.reds}`.toLowerCase().includes(q);
+            });
+
+            document.getElementById('table-count').textContent = `${data.length} registro(s)`;
+            const tbody = document.getElementById('analyst-table-body');
+            if (!data.length) {
+                tbody.innerHTML = `<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">Nenhum registro encontrado.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = data.map(e => {
+                const nearP = getNearestPortaria(e.lat, e.lng);
+                const nearB = getNearestBusStop(e.lat, e.lng);
+                const isVit = e.categoria === 'vitimizacao';
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-2.5 whitespace-nowrap">${e.data || '—'} <span class="text-slate-400">(${e.periodo})</span></td>
+                        <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isVit ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}">${isVit ? 'Vitimização' : 'Medo'}</span></td>
+                        <td class="px-4 py-2.5 font-medium text-slate-800">${escapeHtml(e.subtipo)}</td>
+                        <td class="px-4 py-2.5">${e.idade}a • ${escapeHtml(e.sexo)}</td>
+                        <td class="px-4 py-2.5">${escapeHtml(e.reds)}</td>
+                        <td class="px-4 py-2.5">${nearP.portaria.nome} (${nearP.distance} m)</td>
+                        <td class="px-4 py-2.5">${nearB.distance} m</td>
+                    </tr>`;
+            }).join('');
+        }
+
+        function exportGeoJSON() {
+            const data = getAnalystDataset();
+            const fc = {
+                type: 'FeatureCollection',
+                features: data.map(e => ({
+                    type: 'Feature',
+                    geometry: { type: 'Point', coordinates: [e.lng, e.lat] },
+                    properties: {
+                        id: e.id, status: e.status, data: e.data, periodo: e.periodo,
+                        categoria: e.categoria, subtipo: e.subtipo, idade: e.idade,
+                        sexo: e.sexo, reds: e.reds, descricao: e.descricao
+                    }
+                }))
+            };
+            downloadFile(JSON.stringify(fc, null, 2), 'geoseguranca_puc_coracao_eucaristico.geojson', 'application/geo+json');
+            showToast("GeoJSON exportado com sucesso!", "success");
+        }
+
+        function exportCSV() {
+            const data = getAnalystDataset();
+            const header = ['ID', 'Status', 'Data', 'Periodo', 'Categoria', 'Subtipo', 'Latitude', 'Longitude', 'Idade', 'Sexo', 'REDS', 'Descricao'];
+            const rows = data.map(e => [
+                e.id, e.status, e.data, e.periodo, e.categoria, e.subtipo, e.lat, e.lng, e.idade, e.sexo, e.reds,
+                `"${String(e.descricao || '').replace(/"/g, '""')}"`
+            ].join(','));
+            downloadFile([header.join(','), ...rows].join('\n'), 'geoseguranca_puc_coracao_eucaristico.csv', 'text/csv;charset=utf-8');
+            showToast("CSV exportado com sucesso!", "success");
+        }
+
+        // =========================================================================
+        // 14. NAVEGAÇÃO, UTILITÁRIOS E INICIALIZAÇÃO
+        // =========================================================================
+        function switchModule(mod) {
+            ['webmap', 'moderator', 'analyst'].forEach(m => {
+                document.getElementById(`module-${m}`).classList.toggle('hidden', m !== mod);
+                const btn = document.getElementById(`nav-${m}`);
+                btn.className = m === mod
+                    ? 'nav-btn px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 bg-white text-puc-900 shadow-sm relative'
+                    : 'nav-btn px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-2 text-blue-100 hover:bg-white/10 relative';
+            });
+            if (mod === 'webmap' && map) setTimeout(() => map.invalidateSize(), 150);
+            if (mod === 'moderator') renderModeratorQueue();
+            if (mod === 'analyst') renderAnalytics();
+        }
+
+        function switchSidebarTab(tab) {
+            const isReg = tab === 'register';
+            document.getElementById('tab-register').classList.toggle('hidden', !isReg);
+            document.getElementById('tab-explore').classList.toggle('hidden', isReg);
+            document.getElementById('tab-btn-register').className = isReg
+                ? 'flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-puc-700 text-white shadow-sm'
+                : 'flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-200/70';
+            document.getElementById('tab-btn-explore').className = !isReg
+                ? 'flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 bg-puc-700 text-white shadow-sm'
+                : 'flex-1 py-2.5 px-3 rounded-lg text-sm font-semibold transition flex items-center justify-center gap-2 text-slate-600 hover:bg-slate-200/70';
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('-translate-x-full');
+        }
+
+        function refreshAllViews() {
+            renderPublicMapData();
+            renderModeratorQueue();
+            if (!document.getElementById('module-analyst').classList.contains('hidden')) {
+                renderAnalytics();
+            }
+        }
+
+        function setDefaultDate() {
+            const today = new Date().toISOString().split('T')[0];
+            document.getElementById('input-data').value = today;
+        }
+
+        function downloadFile(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+
+        function openConfirmModal(title, message, callback) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = callback;
+            document.getElementById('modal-confirm').classList.remove('hidden');
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('modal-confirm').classList.add('hidden');
+            confirmCallback = null;
+        }
+
+        document.getElementById('btn-confirm-action').addEventListener('click', () => {
+            if (confirmCallback) confirmCallback();
+            closeConfirmModal();
+        });
+
+        function showToast(message, type = 'info') {
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-500 text-slate-900',
+                info: 'bg-puc-800 text-white'
+            };
+            const el = document.createElement('div');
+            el.className = `px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transition-opacity duration-300 ${colors[type] || colors.info}`;
+            el.textContent = message;
+            const container = document.getElementById('toast-container');
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 4000);
+        }
+
+        // Inicialização ao carregar a página
+        window.addEventListener('DOMContentLoaded', () => {
+            setDefaultDate();
+            updateSubtypeOptions();
+            initMap();
+            loadInitialData();
+        });
+    </script>
+</body>
+</html>
